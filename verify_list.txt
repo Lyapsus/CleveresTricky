@@ -1,0 +1,5 @@
+./verify_valid.py
+./verify_build_log.py
+./verify_final_build.py
+./verify_spoof_validation.py
+./verify_build_log_to_file.py

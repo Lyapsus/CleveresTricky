@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -151,24 +152,50 @@ fun KeyboxListScreen(onNavigateToCreate: () -> Unit) {
 
 @Composable
 fun KeyboxItem(file: File) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let {
+            try {
+                context.contentResolver.openOutputStream(it)?.use { out ->
+                    file.inputStream().use { input ->
+                        input.copyTo(out)
+                    }
+                }
+                Toast.makeText(context, "Exported successfully!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error exporting: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = WebUiPanel),
         border = androidx.compose.foundation.BorderStroke(1.dp, WebUiBorder),
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = file.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = WebUiForeground
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Size: ${file.length()} bytes",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
-            )
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = file.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = WebUiForeground
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Size: ${file.length()} bytes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+            }
+            IconButton(onClick = { exportLauncher.launch(file.name) }) {
+                Icon(Icons.Default.Share, contentDescription = "Export", tint = WebUiAccent)
+            }
         }
     }
 }

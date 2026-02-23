@@ -17,19 +17,16 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-object CryptoUtils {
-    private const val KEY_ALIAS = "cleveres_encryptor_signing_key"
-    private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
-    private const val AES_ALGORITHM = "AES"
-    private const val AES_TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val ITERATION_COUNT = 250000
-    private const val KEY_LENGTH = 256
-    private const val SALT_LENGTH = 16
-    private const val IV_LENGTH = 12
-    private const val CBOX_MAGIC = "CBOX"
-    private const val CBOX_VERSION = 1
+interface Signer {
+    fun generateKey()
+    fun getPublicKeyBase64(): String?
+    fun signData(data: ByteArray): String
+}
 
-    fun generateSigningKey() {
+object AndroidKeyStoreSigner : Signer {
+    private const val KEY_ALIAS = "cleveres_encryptor_signing_key"
+
+    override fun generateKey() {
         val keyStore = KeyStore.getInstance("AndroidKeyStore")
         keyStore.load(null)
         if (!keyStore.containsAlias(KEY_ALIAS)) {
@@ -51,14 +48,14 @@ object CryptoUtils {
         }
     }
 
-    fun getPublicKeyBase64(): String? {
+    override fun getPublicKeyBase64(): String? {
         val keyStore = KeyStore.getInstance("AndroidKeyStore")
         keyStore.load(null)
         val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.PrivateKeyEntry ?: return null
         return Base64.encodeToString(entry.certificate.publicKey.encoded, Base64.NO_WRAP)
     }
 
-    private fun signData(data: ByteArray): String {
+    override fun signData(data: ByteArray): String {
         val keyStore = KeyStore.getInstance("AndroidKeyStore")
         keyStore.load(null)
         val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.PrivateKeyEntry
@@ -69,6 +66,28 @@ object CryptoUtils {
         signature.update(data)
         return Base64.encodeToString(signature.sign(), Base64.NO_WRAP)
     }
+}
+
+object CryptoUtils {
+    private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
+    private const val AES_ALGORITHM = "AES"
+    private const val AES_TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val ITERATION_COUNT = 250000
+    private const val KEY_LENGTH = 256
+    private const val SALT_LENGTH = 16
+    private const val IV_LENGTH = 12
+    private const val CBOX_MAGIC = "CBOX"
+    private const val CBOX_VERSION = 1
+
+    var signer: Signer = AndroidKeyStoreSigner
+
+    fun generateSigningKey() {
+        signer.generateKey()
+    }
+
+    fun getPublicKeyBase64(): String? {
+        return signer.getPublicKeyBase64()
+    }
 
     fun encryptAndWriteCbox(
         outputStream: OutputStream,
@@ -78,7 +97,7 @@ object CryptoUtils {
     ) {
         // 1. Prepare Data to Sign
         val signatureInput = author + xmlContent
-        val signatureBase64 = signData(signatureInput.toByteArray(StandardCharsets.UTF_8))
+        val signatureBase64 = signer.signData(signatureInput.toByteArray(StandardCharsets.UTF_8))
 
         // 2. Create JSON Payload
         val json = JSONObject()
