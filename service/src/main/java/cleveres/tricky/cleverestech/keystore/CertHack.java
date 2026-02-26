@@ -90,6 +90,13 @@ public final class CertHack {
     private static final String RKP_MAC_KEY_ALGORITHM = "HmacSHA256";
     // LOCAL_HMAC_KEY removed - obtained from LocalRkpProxy
 
+    private static final ThreadLocal<MessageDigest> SHA256_THREAD_LOCAL = ThreadLocal.withInitial(() -> {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    });
 
     private static final int ATTESTATION_APPLICATION_ID_PACKAGE_INFOS_INDEX = 0;
     private static final int ATTESTATION_APPLICATION_ID_SIGNATURE_DIGESTS_INDEX = 1;
@@ -780,7 +787,8 @@ public final class CertHack {
         var size = packages.length;
         ASN1Encodable[] packageInfoAA = new ASN1Encodable[size];
         Set<Digest> signatures = new HashSet<>();
-        var dg = MessageDigest.getInstance("SHA-256");
+        var dg = SHA256_THREAD_LOCAL.get();
+        dg.reset();
         for (int i = 0; i < size; i++) {
             var name = packages[i];
             var info = UtilKt.getPackageInfoCompat(pm, name, PackageManager.GET_SIGNATURES, uid / 100000);
